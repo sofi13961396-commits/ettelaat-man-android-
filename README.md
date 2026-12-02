@@ -8,3 +8,7 @@
 - فناوری: Kotlin و Jetpack Compose
 
 این مخزن برای نسخه آغازین اپلیکیشن است. قابلیت‌های ذخیره امن مدارک، حسابداری، یادآورها، رمزها، پشتیبان‌گیری و اشتراک باید مرحله‌به‌مرحله پیاده‌سازی و آزمایش شوند.
+
+
+## Build pipeline
+GitHub Actions workflow: `.github/workflows/android.yml`.
