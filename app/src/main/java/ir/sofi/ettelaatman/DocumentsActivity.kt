@@ -1,9 +1,12 @@
 package ir.sofi.ettelaatman
 
+import android.content.ActivityNotFoundException
 import android.content.ContentResolver
+import android.content.Intent
 import android.net.Uri
 import android.os.Bundle
 import android.provider.OpenableColumns
+import android.widget.Toast
 import androidx.activity.ComponentActivity
 import androidx.activity.compose.rememberLauncherForActivityResult
 import androidx.activity.compose.setContent
@@ -39,6 +42,7 @@ import androidx.compose.runtime.remember
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.unit.dp
+import androidx.core.content.FileProvider
 import org.json.JSONArray
 import org.json.JSONObject
 import java.io.File
@@ -48,7 +52,8 @@ private data class StoredDocument(
     val id: String,
     val name: String,
     val fileName: String,
-    val mimeType: String
+    val mimeType: String,
+    val category: String
 )
 
 class DocumentsActivity : ComponentActivity() {
@@ -63,6 +68,7 @@ class DocumentsActivity : ComponentActivity() {
                 DocumentsScreen(
                     documents = documents,
                     onImport = { uris -> importDocuments(uris) },
+                    onOpen = { document -> openDocument(document) },
                     onDelete = { document -> deleteDocument(document) },
                     onBack = { finish() }
                 )
@@ -71,22 +77,43 @@ class DocumentsActivity : ComponentActivity() {
     }
 
     private fun importDocuments(uris: List<Uri>) {
+        var imported = 0
+        var failed = 0
         uris.forEach { uri ->
+            var target: File? = null
             try {
                 val name = queryDisplayName(contentResolver, uri) ?: "document-${System.currentTimeMillis()}"
                 val id = UUID.randomUUID().toString()
                 val extension = name.substringAfterLast('.', "").takeIf { it.isNotBlank() }?.let { ".$it" } ?: ""
-                val target = File(storageDir, "$id$extension")
-                contentResolver.openInputStream(uri)?.use { input ->
+                target = File(storageDir, "$id$extension")
+                val copied = contentResolver.openInputStream(uri)?.use { input ->
                     target.outputStream().use { output -> input.copyTo(output) }
-                } ?: return@forEach
+                } ?: false
+                if (!copied || !target.exists() || target.length() == 0L) {
+                    target.delete()
+                    failed++
+                    return@forEach
+                }
                 val mime = contentResolver.getType(uri) ?: "application/octet-stream"
-                documents.add(StoredDocument(id, name, target.name, mime))
+                val category = when {
+                    mime.startsWith("image/") -> "تصاویر"
+                    mime == "application/pdf" -> "اسناد PDF"
+                    else -> "سایر مدارک"
+                }
+                documents.add(StoredDocument(id, name, target.name, mime, category))
+                imported++
             } catch (_: Exception) {
-                // A failed import is skipped; existing archive entries remain untouched.
+                target?.delete()
+                failed++
             }
         }
         saveDocuments()
+        val message = when {
+            failed == 0 -> "$imported فایل با موفقیت اضافه شد"
+            imported == 0 -> "افزودن فایل‌ها ناموفق بود؛ فضای ذخیره‌سازی و دسترسی فایل را بررسی کنید"
+            else -> "$imported فایل اضافه شد؛ $failed فایل ناموفق بود"
+        }
+        Toast.makeText(this, message, Toast.LENGTH_LONG).show()
     }
 
     private fun queryDisplayName(resolver: ContentResolver, uri: Uri): String? {
@@ -95,8 +122,33 @@ class DocumentsActivity : ComponentActivity() {
         }
     }
 
+    private fun openDocument(document: StoredDocument) {
+        try {
+            val file = File(storageDir, document.fileName)
+            if (!file.exists()) {
+                Toast.makeText(this, "فایل پیدا نشد؛ فهرست را دوباره باز کنید", Toast.LENGTH_LONG).show()
+                loadDocuments()
+                return
+            }
+            val contentUri = FileProvider.getUriForFile(this, "$packageName.fileprovider", file)
+            val intent = Intent(Intent.ACTION_VIEW).apply {
+                setDataAndType(contentUri, document.mimeType)
+                addFlags(Intent.FLAG_GRANT_READ_URI_PERMISSION)
+            }
+            startActivity(intent)
+        } catch (_: ActivityNotFoundException) {
+            Toast.makeText(this, "برنامه‌ای برای باز کردن این نوع فایل نصب نیست", Toast.LENGTH_LONG).show()
+        } catch (_: Exception) {
+            Toast.makeText(this, "باز کردن فایل ممکن نشد", Toast.LENGTH_LONG).show()
+        }
+    }
+
     private fun deleteDocument(document: StoredDocument) {
-        File(storageDir, document.fileName).delete()
+        val file = File(storageDir, document.fileName)
+        if (file.exists() && !file.delete()) {
+            Toast.makeText(this, "حذف فایل انجام نشد", Toast.LENGTH_LONG).show()
+            return
+        }
         documents.removeAll { it.id == document.id }
         saveDocuments()
     }
@@ -112,12 +164,13 @@ class DocumentsActivity : ComponentActivity() {
                     item.getString("id"),
                     item.getString("name"),
                     item.getString("fileName"),
-                    item.optString("mimeType", "application/octet-stream")
+                    item.optString("mimeType", "application/octet-stream"),
+                    item.optString("category", "سایر مدارک")
                 )
                 if (File(storageDir, entry.fileName).exists()) documents.add(entry)
             }
         } catch (_: Exception) {
-            // Ignore malformed metadata rather than crashing the app.
+            Toast.makeText(this, "خواندن فهرست مدارک با مشکل روبه‌رو شد", Toast.LENGTH_LONG).show()
         }
     }
 
@@ -129,6 +182,7 @@ class DocumentsActivity : ComponentActivity() {
                 put("name", item.name)
                 put("fileName", item.fileName)
                 put("mimeType", item.mimeType)
+                put("category", item.category)
             })
         }
         getSharedPreferences("document_archive", MODE_PRIVATE)
@@ -141,6 +195,7 @@ class DocumentsActivity : ComponentActivity() {
 private fun DocumentsScreen(
     documents: List<StoredDocument>,
     onImport: (List<Uri>) -> Unit,
+    onOpen: (StoredDocument) -> Unit,
     onDelete: (StoredDocument) -> Unit,
     onBack: () -> Unit
 ) {
@@ -153,9 +208,7 @@ private fun DocumentsScreen(
         topBar = {
             TopAppBar(
                 title = { Text("بایگانی مدارک") },
-                navigationIcon = {
-                    TextButton(onClick = onBack) { Text("بازگشت") }
-                }
+                navigationIcon = { TextButton(onClick = onBack) { Text("بازگشت") } }
             )
         }
     ) { padding ->
@@ -168,7 +221,7 @@ private fun DocumentsScreen(
                     Icon(Icons.Rounded.Archive, contentDescription = null)
                     Text("مدارک مهمتان را یک‌جا نگهداری کنید", style = MaterialTheme.typography.titleMedium)
                     Text(
-                        "یک کپی از فایل انتخابی در فضای اختصاصی برنامه ذخیره می‌شود؛ فایل اصلی گوشی دست‌نخورده می‌ماند.",
+                        "از فایل انتخابی یک کپی امن در فضای اختصاصی برنامه ساخته می‌شود؛ فایل اصلی گوشی دست‌نخورده می‌ماند.",
                         style = MaterialTheme.typography.bodySmall
                     )
                     Button(onClick = { picker.launch(arrayOf("*/*")) }) {
@@ -191,8 +244,9 @@ private fun DocumentsScreen(
                                 Icon(Icons.Rounded.InsertDriveFile, contentDescription = null)
                                 Column(Modifier.weight(1f).padding(horizontal = 10.dp)) {
                                     Text(document.name, style = MaterialTheme.typography.bodyMedium)
-                                    Text(document.mimeType, style = MaterialTheme.typography.labelSmall)
+                                    Text(document.category + " • " + document.mimeType, style = MaterialTheme.typography.labelSmall)
                                 }
+                                TextButton(onClick = { onOpen(document) }) { Text("باز کردن") }
                                 OutlinedButton(onClick = { pendingDelete.value = document }) {
                                     Icon(Icons.Rounded.Delete, contentDescription = "حذف")
                                 }
