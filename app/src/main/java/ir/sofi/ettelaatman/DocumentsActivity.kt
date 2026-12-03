@@ -86,10 +86,10 @@ class DocumentsActivity : ComponentActivity() {
                 val id = UUID.randomUUID().toString()
                 val extension = name.substringAfterLast('.', "").takeIf { it.isNotBlank() }?.let { ".$it" } ?: ""
                 target = File(storageDir, "$id$extension")
-                val copied = contentResolver.openInputStream(uri)?.use { input ->
+                val copiedBytes = contentResolver.openInputStream(uri)?.use { input ->
                     target.outputStream().use { output -> input.copyTo(output) }
-                } ?: false
-                if (!copied || !target.exists() || target.length() == 0L) {
+                } ?: 0L
+                if (copiedBytes <= 0L || !target.exists() || target.length() == 0L) {
                     target.delete()
                     failed++
                     return@forEach
