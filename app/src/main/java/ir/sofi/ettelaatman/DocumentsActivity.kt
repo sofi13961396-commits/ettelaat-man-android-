@@ -31,6 +31,7 @@ import androidx.compose.material3.CardDefaults
 import androidx.compose.material3.Icon
 import androidx.compose.material3.MaterialTheme
 import androidx.compose.material3.OutlinedButton
+import androidx.compose.material3.OutlinedTextField
 import androidx.compose.material3.Scaffold
 import androidx.compose.material3.Text
 import androidx.compose.material3.TextButton
@@ -203,6 +204,11 @@ private fun DocumentsScreen(
         contract = ActivityResultContracts.OpenMultipleDocuments()
     ) { uris -> if (uris.isNotEmpty()) onImport(uris) }
     val pendingDelete = remember { androidx.compose.runtime.mutableStateOf<StoredDocument?>(null) }
+    val searchQuery = remember { androidx.compose.runtime.mutableStateOf("") }
+    val filteredDocuments = documents.filter { document ->
+        document.name.contains(searchQuery.value.trim(), ignoreCase = true) ||
+            document.category.contains(searchQuery.value.trim(), ignoreCase = true)
+    }
 
     Scaffold(
         topBar = {
@@ -230,12 +236,21 @@ private fun DocumentsScreen(
                     }
                 }
             }
-            Text("فایل‌های بایگانی‌شده: ${documents.size}", style = MaterialTheme.typography.titleMedium)
+            OutlinedTextField(
+                value = searchQuery.value,
+                onValueChange = { searchQuery.value = it },
+                modifier = Modifier.fillMaxWidth(),
+                singleLine = true,
+                label = { Text("جست‌وجو در نام یا دسته مدرک") }
+            )
+            Text("نمایش ${filteredDocuments.size} از ${documents.size} فایل", style = MaterialTheme.typography.titleMedium)
             if (documents.isEmpty()) {
                 Text("هنوز مدرکی اضافه نکرده‌اید.", color = MaterialTheme.colorScheme.onSurfaceVariant)
+            } else if (filteredDocuments.isEmpty()) {
+                Text("مدرکی با این عبارت پیدا نشد.", color = MaterialTheme.colorScheme.onSurfaceVariant)
             } else {
                 LazyColumn(verticalArrangement = Arrangement.spacedBy(8.dp)) {
-                    items(documents, key = { it.id }) { document ->
+                    items(filteredDocuments, key = { it.id }) { document ->
                         Card {
                             Row(
                                 Modifier.fillMaxWidth().padding(12.dp),
