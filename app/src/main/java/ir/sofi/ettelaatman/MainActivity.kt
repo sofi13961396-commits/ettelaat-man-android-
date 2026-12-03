@@ -1,6 +1,7 @@
 package ir.sofi.ettelaatman
 
 import android.os.Bundle
+import android.content.Intent
 import androidx.activity.ComponentActivity
 import androidx.activity.compose.setContent
 import androidx.compose.foundation.clickable
@@ -49,6 +50,7 @@ import androidx.compose.ui.Modifier
 import androidx.compose.ui.graphics.Color
 import androidx.compose.ui.graphics.vector.ImageVector
 import androidx.compose.ui.platform.LocalLayoutDirection
+import androidx.compose.ui.platform.LocalContext
 import androidx.compose.ui.text.font.FontWeight
 import androidx.compose.ui.unit.LayoutDirection
 import androidx.compose.ui.unit.dp
@@ -84,6 +86,7 @@ private fun EttelaatManTheme(content: @Composable () -> Unit) {
 @OptIn(ExperimentalMaterial3Api::class)
 @Composable
 private fun HomeScreen() {
+    val context = LocalContext.current
     var selected by remember { mutableStateOf("خانه") }
     var dialog by remember { mutableStateOf<String?>(null) }
 
@@ -133,7 +136,7 @@ private fun HomeScreen() {
                                 fontWeight = if (selected == item) FontWeight.Bold else FontWeight.Normal,
                                 modifier = Modifier.clickable {
                                     selected = item
-                                    if (item != "خانه") dialog = item
+                                    if (item == "مدارک") context.startActivity(Intent(context, DocumentsActivity::class.java))\n                                    else if (item != "خانه") dialog = item
                                 }.padding(8.dp)
                             )
                         }
@@ -189,7 +192,7 @@ private fun HomeScreen() {
                         "بایگانی مدارک و تصاویر",
                         "کارت ملی، شناسنامه، تحصیلی، کاری و پوشه‌های دلخواه",
                         Icons.Rounded.Archive,
-                        onClick = { dialog = "مدارک من" }
+                        onClick = { context.startActivity(Intent(context, DocumentsActivity::class.java)) }
                     )
                 }
                 item {
