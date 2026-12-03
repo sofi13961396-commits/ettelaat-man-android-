@@ -136,7 +136,8 @@ private fun HomeScreen() {
                                 fontWeight = if (selected == item) FontWeight.Bold else FontWeight.Normal,
                                 modifier = Modifier.clickable {
                                     selected = item
-                                    if (item == "مدارک") context.startActivity(Intent(context, DocumentsActivity::class.java))\n                                    else if (item != "خانه") dialog = item
+                                    if (item == "مدارک") context.startActivity(Intent(context, DocumentsActivity::class.java))
+                                    else if (item != "خانه") dialog = item
                                 }.padding(8.dp)
                             )
                         }
